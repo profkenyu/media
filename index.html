@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Organic Mass Lite v3</title>
+<style>
+  html,body{
+    margin:0;
+    padding:0;
+    overflow:hidden;
+    background:#eef8f7;
+  }
+  canvas{display:block;}
+  #ui{
+    position:fixed;
+    bottom:20px;
+    right:20px;
+    font-size:11px;
+    color:#444;
+    opacity:0.5;
+    font-family:sans-serif;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">HOLD = GROW / TAP = SEED / S = SAVE</div>
+
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+// ===== DPR 제한 =====
+let DPR = Math.min(window.devicePixelRatio || 1, 1.2);
+
+function resize(){
+  canvas.width = innerWidth * DPR;
+  canvas.height = innerHeight * DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();
+window.addEventListener("resize", resize);
+
+// ===== Utils =====
+const rand = (a,b)=>a+Math.random()*(b-a);
+
+// ===== Particle =====
+const MAX = 800; // 더 가볍게
+let particles = [];
+
+class P{
+  constructor(){ this.reset(0,0,0); }
+
+  reset(x,y,energy){
+    this.x=x;
+    this.y=y;
+    this.z=rand(0,1);
+
+    this.vx=rand(-0.5,0.5);
+    this.vy=rand(-0.5,0.5);
+
+    this.life=0;
+
+    // 👉 사이즈 더 키움
+    this.size = rand(6,14) + energy*0.12;
+    this.energy = energy;
+  }
+
+  update(){
+    this.x += this.vx;
+    this.y += this.vy;
+
+    this.vx *= 0.985;
+    this.vy *= 0.985;
+
+    this.z += rand(-0.004,0.004);
+
+    this.size *= 0.996;
+    this.life++;
+  }
+
+  draw(){
+    let d = 1 - this.z*0.6;
+
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.size*d,0,Math.PI*2);
+
+    let t = Math.min(this.life/100,1);
+
+    let r = 255;
+    let g = 150 + t*70;
+    let b = 170 + t*80;
+
+    ctx.fillStyle = `rgba(${r},${g},${b},${0.18 + d*0.35})`;
+
+    // 👉 blur 최소화 (성능)
+    ctx.shadowBlur = 4*d;
+    ctx.shadowColor = `rgba(${r},${g},${b},0.2)`;
+
+    ctx.fill();
+  }
+}
+
+// ===== Spawn =====
+function spawn(x,y,energy,count){
+  for(let i=0;i<count;i++){
+    if(particles.length < MAX){
+      let p = new P();
+      p.reset(
+        x + rand(-12,12),
+        y + rand(-12,12),
+        energy
+      );
+      particles.push(p);
+    }
+  }
+}
+
+// ===== Input =====
+let pointer = {x:0,y:0,down:false,start:0};
+
+canvas.addEventListener("pointerdown",e=>{
+  pointer.down=true;
+  pointer.x=e.clientX;
+  pointer.y=e.clientY;
+  pointer.start=performance.now();
+});
+
+canvas.addEventListener("pointermove",e=>{
+  pointer.x=e.clientX;
+  pointer.y=e.clientY;
+});
+
+canvas.addEventListener("pointerup",()=>{
+  pointer.down=false;
+
+  let duration = performance.now()-pointer.start;
+  let energy = Math.min(duration*0.04,50);
+
+  spawn(pointer.x,pointer.y,energy,6+energy*0.15);
+});
+
+// ===== Save =====
+window.addEventListener("keydown",e=>{
+  if(e.key==="s" || e.key==="S"){
+    let link = document.createElement("a");
+    link.download = "organic-lite-v3.png";
+    link.href = canvas.toDataURL();
+    link.click();
+  }
+});
+
+// ===== Loop =====
+function loop(){
+  requestAnimationFrame(loop);
+
+  ctx.globalCompositeOperation="source-over";
+  ctx.fillStyle="rgba(238,248,247,0.3)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.globalCompositeOperation="lighter";
+
+  for(let i=particles.length-1;i>=0;i--){
+    let p = particles[i];
+
+    p.update();
+    p.draw();
+
+    // 👉 branching 최소화
+    if(Math.random()<0.005 && p.energy>20){
+      spawn(p.x,p.y,p.energy*0.3,1);
+    }
+
+    if(p.size<1.2 || p.life>160){
+      particles.splice(i,1);
+    }
+  }
+
+  // HOLD → 성장
+  if(pointer.down){
+    let duration = performance.now()-pointer.start;
+    let energy = Math.min(duration*0.03,35);
+
+    spawn(pointer.x,pointer.y,energy,1);
+  }
+}
+
+loop();
+</script>
+</body>
+</html>
